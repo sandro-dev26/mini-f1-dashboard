@@ -133,7 +133,7 @@ export function App() {
         <span
           className={`text-sm ${isDark ? "text-neutral-400" : "text-neutral-600"} mb-4 hover:text-neutral-500 select-none`}
         >
-          <span className="flex justify-center items-center mr-1 border-1 w-4 h-4 rounded-full text-[0.7rem] inline-flex">
+          <span className="flex justify-center items-center mr-1 border w-4 h-4 rounded-full text-[0.7rem]">
             !
           </span>
           Data Is From 2025 Abu Dhabi GP
@@ -182,21 +182,6 @@ export function App() {
                     </span>
                     <span className="">{`Points: ${driver.points_current}`}</span>
                     <span className="">{`Position: ${driver.position_current}`}</span>
-                    {matchingProfile?.headshot_url ? (
-                      <img
-                        className="w-16 m-2 border-1 rounded-md transition-all duration-200 hover:scale-[1.05] select-none"
-                        style={{
-                          background: `#${teamHex}`,
-                        }}
-                        src={matchingProfile?.headshot_url}
-                      ></img>
-                    ) : (
-                      <span
-                        className={`font-light mt-4 ${isDark ? "text-neutral-200 hover:text-neutral-400" : "text-neutral-100 hover:text-neutral-300"}`}
-                      >
-                        Picture Unavailable
-                      </span>
-                    )}
                   </div>
                 </li>
               );
@@ -302,7 +287,7 @@ export function App() {
       <span
         className={`text-sm ${isDark ? "text-neutral-300 hover:text-neutral-400" : "text-neutral-600 hover:text-neutral-500"} mt-8 mb-2 select-none`}
       >
-        <span className="flex justify-center items-center mr-1 border-1 w-4 h-4 rounded-full text-[0.7rem] inline-flex">
+        <span className="flex justify-center items-center mr-1 border w-4 h-4 rounded-full text-[0.7rem]">
           !
         </span>
         Disclaimer: This website is an unofficial, non-commercial fan project
