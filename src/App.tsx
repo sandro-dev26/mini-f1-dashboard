@@ -192,9 +192,7 @@ export function App() {
         {overview?.driverStandings ? (
           <WdcStandings data={overview.driverStandings} currentTheme={theme} />
         ) : (
-          <p className="text-lg font-semibold">
-            No drivers championship standings available.
-          </p>
+          <p className="text-lg font-semibold">Loading...</p>
         )}
 
         {overview?.constructorStandings ? (
@@ -203,15 +201,13 @@ export function App() {
             currentTheme={theme}
           />
         ) : (
-          <p className="text-lg font-semibold">
-            No constructors championship standings available.
-          </p>
+          <p className="text-lg font-semibold">Loading...</p>
         )}
 
         {overview?.results ? (
           <SessionStandings data={overview?.results} currentTheme={theme} />
         ) : (
-          <p className="text-lg font-semibold">No race results available.</p>
+          <p className="text-lg font-semibold">Loading...</p>
         )}
 
         {overview?.teamResults ? (
@@ -220,7 +216,7 @@ export function App() {
             currentTheme={theme}
           />
         ) : (
-          <p className="text-lg font-semibold">No team results available.</p>
+          <p className="text-lg font-semibold">Loading...</p>
         )}
       </main>
 
@@ -277,7 +273,7 @@ export function App() {
           <span
             className={`text-2xl font-light ${theme === "dark" ? "text-neutral-200 hover:text-neutral-400" : "text-neutral-900 hover:text-neutral-700"}`}
           >
-            Data Unavalable
+            Loading...
           </span>
         </div>
       )}
