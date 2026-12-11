@@ -1,7 +1,50 @@
 import { useState, useEffect } from "react";
-import { getF1Data, getF1Drivers, getNextGP } from "./fetch";
-import type { DriverData, SpecDriverData, F1Session } from "./fetch";
+import { changeTheme } from "./components/scripts/theme";
+import { getF1Overview, getNextGP } from "./fetch";
+import type { F1Overview, F1Session } from "./fetch";
 import ShortcutDeploy from "./components/shortcut";
+import WdcStandings from "./components/standings-components/WdcStandings";
+import WccStandings from "./components/standings-components/WccStandings";
+import SessionStandings from "./components/standings-components/DriversResults";
+import SessionTeamsStandings from "./components/standings-components/ConstructorsStandings";
+
+// ---------- localStorage cache helpers ----------
+const OVERVIEW_KEY = "f1_overview_v2";
+const NEXT_GP_KEY = "f1_next_gp_v2";
+const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour; entries older than this are ignored
+
+const isSession = (v: unknown): v is F1Session =>
+  typeof v === "object" &&
+  v !== null &&
+  typeof (v as F1Session).session_key === "number";
+
+const isOverview = (v: unknown): v is F1Overview =>
+  typeof v === "object" && v !== null && isSession((v as F1Overview).session);
+
+function readCache<T>(key: string, isValid: (v: unknown) => v is T): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      typeof parsed?.savedAt !== "number" ||
+      Date.now() - parsed.savedAt > CACHE_TTL_MS
+    ) {
+      return null;
+    }
+    return isValid(parsed.data) ? parsed.data : null;
+  } catch {
+    return null; // corrupt JSON, storage blocked, etc.
+  }
+}
+
+function writeCache(key: string, data: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), data }));
+  } catch {
+    // storage full or blocked: just skip caching
+  }
+}
 
 export function App() {
   const [showJson, setShowJson] = useState(false);
@@ -45,82 +88,98 @@ export function App() {
       <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
     </svg>
   );
-  const [isDark, setIsDark] = useState(true);
-  function changeTheme() {
-    setIsDark(!isDark);
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    try {
+      const saved = localStorage.getItem("theme");
+      if (saved === "light" || saved === "dark") {
+        return saved;
+      }
+      localStorage.setItem("theme", "dark");
+      return "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  function handleThemeToggle() {
+    const nextTheme = changeTheme();
+    setTheme(nextTheme);
   }
+
   useEffect(() => {
-    if (isDark) {
+    if (theme === "dark") {
       document.documentElement.classList.remove("light");
     } else {
       document.documentElement.classList.add("light");
     }
-  }, [isDark]);
+  }, [theme]);
 
-  const [driverData, setDriverData] = useState<DriverData[] | null>(null);
-  const [specDriversData, setSpecDriversData] = useState<
-    SpecDriverData[] | null
-  >(null);
-
+  const [overview, setOverview] = useState<F1Overview | null>(null);
   const [nextGP, setNextGP] = useState<F1Session | null>(null);
-  useEffect(() => {
-    async function passF1Data() {
-      try {
-        const cachedDataOne = localStorage.getItem("f1_driver_data");
-        const cachedDataTwo = localStorage.getItem("f1_spec_drivers");
-        const cachedGP = localStorage.getItem("f1_next_gp");
 
-        if (cachedDataOne && cachedDataTwo && cachedGP) {
-          setDriverData(JSON.parse(cachedDataOne));
-          setSpecDriversData(JSON.parse(cachedDataTwo));
-          setNextGP(JSON.parse(cachedGP));
+  useEffect(() => {
+    let cancelled = false;
+
+    // Each item is checked in the cache and fetched independently
+    async function loadOverview() {
+      try {
+        const cached = readCache(OVERVIEW_KEY, isOverview);
+        if (cached) {
+          if (!cancelled) setOverview(cached);
           return;
         }
 
-        const responseDataOne = await getF1Data();
-        const responseDataTwo = await getF1Drivers();
-        const responseGP = await getNextGP();
+        const fresh = await getF1Overview();
+        if (!fresh) return; // failed: leave state null, nothing cached
 
-        if (responseDataOne && responseDataTwo) {
-          setDriverData(responseDataOne);
-          setSpecDriversData(responseDataTwo);
-          setNextGP(responseGP || null);
-
-          localStorage.setItem(
-            "f1_driver_data",
-            JSON.stringify(responseDataOne),
-          );
-          localStorage.setItem(
-            "f1_spec_drivers",
-            JSON.stringify(responseDataTwo),
-          );
-          localStorage.setItem(
-            "f1_next_gp",
-            JSON.stringify(responseGP || null),
-          );
-        }
+        writeCache(OVERVIEW_KEY, fresh);
+        if (!cancelled) setOverview(fresh);
       } catch (error) {
-        console.error("Failed fetching or parsing F1 data", error);
+        console.error("Failed loading F1 overview", error);
       }
     }
 
-    passF1Data();
+    async function loadNextGP() {
+      try {
+        const cached = readCache(NEXT_GP_KEY, isSession);
+        if (cached) {
+          if (!cancelled) setNextGP(cached);
+          return;
+        }
+
+        const fresh = await getNextGP();
+        if (!fresh) return;
+
+        writeCache(NEXT_GP_KEY, fresh);
+        if (!cancelled) setNextGP(fresh);
+      } catch (error) {
+        console.error("Failed loading next GP", error);
+      }
+    }
+
+    // Both share the rate limiter inside fetch.ts, so running them together is safe
+    loadOverview();
+    loadNextGP();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
   return (
     <div
-      className={`flex flex-col flex-start ${isDark ? "bg-slate-950 text-white selection:bg-red-700 selection:text-white" : "bg-slate-50 text-black selection:bg-red-500 selection:text-white"} min-h-screen p-6`}
+      className={`flex flex-col flex-start ${theme === "dark" ? "bg-slate-950 text-white selection:bg-red-700 selection:text-white" : "bg-slate-50 text-black selection:bg-red-500 selection:text-white"} min-h-screen p-6`}
     >
       <button
-        onClick={changeTheme}
-        className={`flex justify-center items-center ${isDark ? "bg-slate-800 hover:bg-slate-700 active:bg-slate-950" : "bg-slate-200 hover:bg-slate-300 active:bg-slate-50"} w-10 h-10 rounded-full transition-all duration-200 hover:scale-[1.05] active:scale-[0.95]`}
+        onClick={handleThemeToggle}
+        className={`flex justify-center items-center ${theme === "dark" ? "bg-slate-800 hover:bg-slate-700 active:bg-slate-950" : "bg-slate-200 hover:bg-slate-300 active:bg-slate-50"} w-10 h-10 rounded-full transition-all duration-200 hover:scale-[1.05] active:scale-[0.95]`}
       >
-        {isDark ? moonIcon : sunIcon}
+        {theme ? moonIcon : sunIcon}
       </button>
       <h1 className="text-4xl text-red-500 font-semibold mt-20 w-76 hover:text-red-700">
         Mini F1 Dashboard
       </h1>
       <p
-        className={`text-sm ${isDark ? "text-neutral-300" : "text-neutral-600"} w-76 mb-12`}
+        className={`text-sm ${theme === "dark" ? "text-neutral-300" : "text-neutral-600"} w-76 mb-12`}
       >
         This Is{" "}
         <span className="font-bold text-red-500 hover:text-red-700">
@@ -128,66 +187,42 @@ export function App() {
         </span>
         Where You Can View Driver Cards With Their Data
       </p>
-      <div className="flex flex-col mt-4">
-        <span className="text-3xl">Drivers</span>
-        <span
-          className={`text-sm ${isDark ? "text-neutral-400" : "text-neutral-600"} mb-4 hover:text-neutral-500 select-none`}
-        >
-          <span className="flex justify-center items-center mr-1 border w-4 h-4 rounded-full text-[0.7rem]">
-            !
-          </span>
-          Data Is From 2025 Abu Dhabi GP
-        </span>
 
-        <ul className="list-none overflow-y-scroll h-116 py-4 scroll-fade-mask">
-          {driverData
-            ?.filter((driver) =>
-              specDriversData?.some(
-                (p) => p.driver_number === driver.driver_number,
-              ),
-            )
-            .map((driver) => {
-              const matchingProfile = specDriversData?.find(
-                (p) => p.driver_number === driver.driver_number,
-              );
+      <main className="flex flex-col gap-10">
+        {overview?.driverStandings ? (
+          <WdcStandings data={overview.driverStandings} currentTheme={theme} />
+        ) : (
+          <p className="text-lg font-semibold">
+            No drivers championship standings available.
+          </p>
+        )}
 
-              const teamHex = matchingProfile?.team_colour
-                ? matchingProfile.team_colour
-                : "ef4444";
-              return (
-                <li key={driver.driver_number}>
-                  <div
-                    className={`flex flex-col justify-start text-white ${isDark ? "bg-red-800 border-red-500" : "bg-red-500 border-red-600"} border-2 m-4 w-64 p-2 rounded-xl  transition-all duration-200 hover:scale-[1.05]`}
-                  >
-                    <span className="">
-                      Number:{" "}
-                      <span
-                        className={`font-bold text-xl ${isDark ? "text-shadow-none" : "text-shadow-lg text-shadow-slate-800/10"} transition-all duration-200 hover:text-2xl`}
-                        style={{ color: `#${teamHex}` }}
-                      >{`${driver.driver_number}`}</span>
-                    </span>
-                    <span className="">
-                      Name: {matchingProfile?.first_name}
-                      <span
-                        className={`font-bold text-xl ${isDark ? "text-shadow-none" : "text-shadow-lg text-shadow-slate-800/10"} transition-all duration-200 hover:text-2xl`}
-                        style={{ color: `#${teamHex}` }}
-                      >{` ${matchingProfile?.last_name}`}</span>
-                    </span>
-                    <span className="">
-                      Team:{" "}
-                      <span
-                        className={`font-bold text-xl ${isDark ? "text-shadow-none" : "text-shadow-lg text-shadow-slate-800/10"} transition-all duration-200 hover:text-2xl`}
-                        style={{ color: `#${teamHex}` }}
-                      >{` ${matchingProfile?.team_name}`}</span>
-                    </span>
-                    <span className="">{`Points: ${driver.points_current}`}</span>
-                    <span className="">{`Position: ${driver.position_current}`}</span>
-                  </div>
-                </li>
-              );
-            })}
-        </ul>
-      </div>
+        {overview?.constructorStandings ? (
+          <WccStandings
+            data={overview.constructorStandings}
+            currentTheme={theme}
+          />
+        ) : (
+          <p className="text-lg font-semibold">
+            No constructors championship standings available.
+          </p>
+        )}
+
+        {overview?.results ? (
+          <SessionStandings data={overview?.results} currentTheme={theme} />
+        ) : (
+          <p className="text-lg font-semibold">No race results available.</p>
+        )}
+
+        {overview?.teamResults ? (
+          <SessionTeamsStandings
+            data={overview?.teamResults}
+            currentTheme={theme}
+          />
+        ) : (
+          <p className="text-lg font-semibold">No team results available.</p>
+        )}
+      </main>
 
       {nextGP ? (
         <div className="flex flex-col mt-20">
@@ -195,13 +230,13 @@ export function App() {
           <div className="flex flex-col text-xl mt-4">
             <h3>
               Contury:{" "}
-              <span className="text-2xl text-red-500 font-semibold font-sans transition-all duration-200 hover:text-3xl">
+              <span className="text-2xl text-red-500 font-semibold font-sans">
                 {nextGP?.country_name}
               </span>
             </h3>
             <h3>
               Track:{" "}
-              <span className="text-2xl text-red-500 font-semibold font-sans transition-all duration-200 hover:text-3xl">
+              <span className="text-2xl text-red-500 font-semibold font-sans">
                 {nextGP?.circuit_short_name}
               </span>
             </h3>
@@ -209,7 +244,7 @@ export function App() {
               <>
                 <h3>
                   Date:{" "}
-                  <span className="text-2xl text-red-500 font-semibold font-sans transition-all duration-200 hover:text-3xl">
+                  <span className="text-2xl text-red-500 font-semibold font-sans">
                     {new Date(nextGP.date_start).toLocaleDateString(undefined, {
                       weekday: "long",
                       month: "long",
@@ -219,7 +254,7 @@ export function App() {
                 </h3>
                 <h3>
                   Time (Your Time):{" "}
-                  <span className="text-2xl text-red-500 font-semibold font-sans transition-all duration-200 hover:text-3xl">
+                  <span className="text-2xl text-red-500 font-semibold font-sans">
                     {new Date(nextGP.date_start).toLocaleTimeString(undefined, {
                       hour: "2-digit",
                       minute: "2-digit",
@@ -230,7 +265,7 @@ export function App() {
             )}
             <h3>
               Status:{" "}
-              <span className="text-2xl text-red-500 font-semibold font-sans transition-all duration-200 hover:text-3xl">
+              <span className="text-2xl text-red-500 font-semibold font-sans">
                 {nextGP?.is_cancelled ? "Canceled" : "Confirmed"}
               </span>
             </h3>
@@ -240,7 +275,7 @@ export function App() {
         <div>
           <h2 className="text-4xl mt-12 mb-4">Upcoming GP</h2>
           <span
-            className={`text-2xl font-light ${isDark ? "text-neutral-200 hover:text-neutral-400" : "text-neutral-900 hover:text-neutral-700"}`}
+            className={`text-2xl font-light ${theme === "dark" ? "text-neutral-200 hover:text-neutral-400" : "text-neutral-900 hover:text-neutral-700"}`}
           >
             Data Unavalable
           </span>
@@ -264,19 +299,19 @@ export function App() {
             <div className="flex-1 overflow-y-auto space-y-4">
               <div>
                 <h3 className="text-white font-bold mb-1 text-sm">
-                  1. driverData (getF1Data)
+                  1. overview (getF1Overview)
                 </h3>
                 <pre className="bg-slate-950 p-3 rounded-lg overflow-x-auto whitespace-pre">
-                  {JSON.stringify(driverData, null, 2)}
+                  {JSON.stringify(overview, null, 2)}
                 </pre>
               </div>
 
               <div>
                 <h3 className="text-white font-bold mb-1 mt-16 text-sm">
-                  2. specDriversData (getF1Drivers)
+                  2. nextGP (getNextGP)
                 </h3>
                 <pre className="bg-slate-950 p-3 rounded-lg overflow-x-auto whitespace-pre">
-                  {JSON.stringify(specDriversData, null, 2)}
+                  {JSON.stringify(nextGP, null, 2)}
                 </pre>
               </div>
             </div>
@@ -285,7 +320,7 @@ export function App() {
       )}
 
       <span
-        className={`text-sm ${isDark ? "text-neutral-300 hover:text-neutral-400" : "text-neutral-600 hover:text-neutral-500"} mt-8 mb-2 select-none`}
+        className={`text-sm ${theme === "dark" ? "text-neutral-300 hover:text-neutral-400" : "text-neutral-600 hover:text-neutral-500"} mt-8 mb-2 select-none`}
       >
         <span className="flex justify-center items-center mr-1 border w-4 h-4 rounded-full text-[0.7rem]">
           !
