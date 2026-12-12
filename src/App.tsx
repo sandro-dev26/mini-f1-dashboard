@@ -171,9 +171,9 @@ export function App() {
     >
       <button
         onClick={handleThemeToggle}
-        className={`flex justify-center items-center ${theme === "dark" ? "bg-slate-800 hover:bg-slate-700 active:bg-slate-950" : "bg-slate-200 hover:bg-slate-300 active:bg-slate-50"} w-10 h-10 rounded-full transition-all duration-200 hover:scale-[1.05] active:scale-[0.95]`}
+        className={`flex justify-center items-center sticky top-6 z-50 ${theme === "dark" ? "bg-slate-800/50 hover:bg-slate-700/50 active:bg-slate-950/50 inset-shadow-white/30" : "bg-slate-200/50 hover:bg-slate-300/50 active:bg-slate-50/50 inset-shadow-black/15"} w-10 h-10 rounded-full backdrop-blur-xs inset-shadow-2xs active:inset-shadow-sm transition-all duration-200 hover:scale-[1.05] active:scale-[0.95]`}
       >
-        {theme ? moonIcon : sunIcon}
+        {theme === "dark" ? moonIcon : sunIcon}
       </button>
       <h1 className="text-4xl text-red-500 font-semibold mt-20 w-76 hover:text-red-700">
         Mini F1 Dashboard
