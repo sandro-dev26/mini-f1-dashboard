@@ -114,8 +114,10 @@ export function App() {
     }
   }, [theme]);
 
-  const [overview, setOverview] = useState<F1Overview | null>(null);
-  const [nextGP, setNextGP] = useState<F1Session | null>(null);
+  const [overview, setOverview] = useState<F1Overview | null | undefined>(
+    undefined,
+  );
+  const [nextGP, setNextGP] = useState<F1Session | null | undefined>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -130,11 +132,15 @@ export function App() {
         }
 
         const fresh = await getF1Overview();
-        if (!fresh) return; // failed: leave state null, nothing cached
+        if (!fresh) {
+          if (!cancelled) setOverview(null);
+          return;
+        }
 
         writeCache(OVERVIEW_KEY, fresh);
         if (!cancelled) setOverview(fresh);
       } catch (error) {
+        if (!cancelled) setOverview(null);
         console.error("Failed loading F1 overview", error);
       }
     }
@@ -148,11 +154,15 @@ export function App() {
         }
 
         const fresh = await getNextGP();
-        if (!fresh) return;
+        if (!fresh) {
+          if (!cancelled) setOverview(null);
+          return;
+        }
 
         writeCache(NEXT_GP_KEY, fresh);
         if (!cancelled) setNextGP(fresh);
       } catch (error) {
+        if (!cancelled) setOverview(null);
         console.error("Failed loading next GP", error);
       }
     }
@@ -189,34 +199,42 @@ export function App() {
       </p>
 
       <main className="flex flex-col gap-10">
-        {overview?.driverStandings ? (
-          <WdcStandings data={overview.driverStandings} currentTheme={theme} />
+        {overview?.driverStandings === undefined ? (
+          <p>Loading...</p>
+        ) : overview?.driverStandings === null ? (
+          <p>Couldn't Load WDC Data</p>
         ) : (
-          <p className="text-lg font-semibold">Loading...</p>
+          <WdcStandings data={overview.driverStandings} currentTheme={theme} />
         )}
 
-        {overview?.constructorStandings ? (
+        {overview?.constructorStandings === undefined ? (
+          <p>Loading...</p>
+        ) : overview.constructorStandings === null ? (
+          <p>Couldn't Load WCC Data</p>
+        ) : (
           <WccStandings
             data={overview.constructorStandings}
             currentTheme={theme}
           />
-        ) : (
-          <p className="text-lg font-semibold">Loading...</p>
         )}
 
-        {overview?.results ? (
+        {overview?.results === undefined ? (
+          <p>Loading...</p>
+        ) : overview.results === null ? (
+          <p>Couldn't Load Data</p>
+        ) : (
           <SessionStandings data={overview?.results} currentTheme={theme} />
-        ) : (
-          <p className="text-lg font-semibold">Loading...</p>
         )}
 
-        {overview?.teamResults ? (
+        {overview?.teamResults === undefined ? (
+          <p>Loading...</p>
+        ) : overview.teamResults === null ? (
+          <p>Couldn't Load Data</p>
+        ) : (
           <SessionTeamsStandings
             data={overview?.teamResults}
             currentTheme={theme}
           />
-        ) : (
-          <p className="text-lg font-semibold">Loading...</p>
         )}
       </main>
 
