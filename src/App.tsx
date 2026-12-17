@@ -7,6 +7,7 @@ import WdcStandings from "./components/standings-components/WdcStandings";
 import WccStandings from "./components/standings-components/WccStandings";
 import SessionStandings from "./components/standings-components/DriversResults";
 import SessionTeamsStandings from "./components/standings-components/ConstructorsStandings";
+import SkeletonUI from "./components/SkeletonUI";
 
 // ---------- localStorage cache helpers ----------
 const OVERVIEW_KEY = "f1_overview_v2";
@@ -200,7 +201,7 @@ export function App() {
 
       <main className="flex flex-col gap-10">
         {overview?.driverStandings === undefined ? (
-          <p>Loading...</p>
+          <SkeletonUI variant="table" />
         ) : overview?.driverStandings === null ? (
           <p>Couldn't Load WDC Data</p>
         ) : (
@@ -208,7 +209,7 @@ export function App() {
         )}
 
         {overview?.constructorStandings === undefined ? (
-          <p>Loading...</p>
+          <SkeletonUI variant="table" />
         ) : overview.constructorStandings === null ? (
           <p>Couldn't Load WCC Data</p>
         ) : (
@@ -219,7 +220,7 @@ export function App() {
         )}
 
         {overview?.results === undefined ? (
-          <p>Loading...</p>
+          <SkeletonUI variant="table" />
         ) : overview.results === null ? (
           <p>Couldn't Load Data</p>
         ) : (
@@ -227,7 +228,7 @@ export function App() {
         )}
 
         {overview?.teamResults === undefined ? (
-          <p>Loading...</p>
+          <SkeletonUI variant="table" />
         ) : overview.teamResults === null ? (
           <p>Couldn't Load Data</p>
         ) : (
@@ -286,13 +287,8 @@ export function App() {
           </div>
         </div>
       ) : (
-        <div>
-          <h2 className="text-4xl mt-12 mb-4">Upcoming GP</h2>
-          <span
-            className={`text-2xl font-light ${theme === "dark" ? "text-neutral-200 hover:text-neutral-400" : "text-neutral-900 hover:text-neutral-700"}`}
-          >
-            Loading...
-          </span>
+        <div className="mt-20">
+          <SkeletonUI variant="nextGP" />
         </div>
       )}
 
